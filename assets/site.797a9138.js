@@ -304,4 +304,71 @@
   document.addEventListener('toggle', sync, true);
   sync();
   btn.hidden = false;
+})();;
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var boxes = [].slice.call(document.querySelectorAll('[data-clip]'));
+  if (!boxes.length) return;
+  var mq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  function calm() {
+    return root.dataset.motion === 'reduced' || !!(mq && mq.matches) || root.dataset.save === '1';
+  }
+  function paint(it) {
+    var playing = !it.video.paused;
+    it.box.dataset.state = playing ? 'playing' : 'paused';
+    it.btn.setAttribute('aria-label', it.btn.getAttribute(playing ? 'data-pause' : 'data-play') || '');
+  }
+  function start(it) {
+    if (!it.video.paused) return;
+    var p = it.video.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(function () { it.wanted = false; paint(it); });
+    }
+  }
+  function stop(it) {
+    if (!it.video.paused) it.video.pause();
+  }
+  function apply(it) {
+    if (it.inView && it.wanted) start(it); else stop(it);
+  }
+  var items = [];
+  boxes.forEach(function (box) {
+    var video = box.querySelector('video');
+    var btn = box.querySelector('button');
+    if (!video || !btn || typeof video.play !== 'function') return;
+    var it = { box: box, video: video, btn: btn, inView: false, wanted: !calm() };
+    video.addEventListener('play', function () { paint(it); });
+    video.addEventListener('pause', function () { paint(it); });
+    btn.addEventListener('click', function () {
+      it.wanted = video.paused;
+      if (it.wanted) start(it); else stop(it);
+    });
+    paint(it);
+    btn.hidden = false;
+    items.push(it);
+  });
+  if (!items.length) return;
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        items.forEach(function (it) {
+          if (it.box !== e.target) return;
+          it.inView = e.isIntersecting;
+          if (!it.inView && calm()) it.wanted = false;
+          apply(it);
+        });
+      });
+    }, { threshold: 0.5 });
+    items.forEach(function (it) { io.observe(it.box); });
+  } else {
+    items.forEach(function (it) { it.wanted = false; });
+  }
+  if (mq) {
+    var onChange = function () {
+      items.forEach(function (it) { it.wanted = !calm(); apply(it); });
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
 })();
